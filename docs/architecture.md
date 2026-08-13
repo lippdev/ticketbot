@@ -1,55 +1,57 @@
 # Architecture
 
-## Overview
+TicketBot is a single-process Node.js application built on `discord.js`. Discord remains the system of record: ticket channels, permission overwrites, and messages persist independently of the bot process.
 
-Discord Ticket Bot is a single-process Node.js application built with `discord.js` v14. It handles ticket panel publishing, ticket channel creation, and automatic support notices.
-
-## Flow
+## Runtime flow
 
 ```mermaid
 sequenceDiagram
     participant Admin
     participant Bot
-    participant User
-    participant Channel as TicketChannel
-    participant Webhook
+    participant Member
+    participant Ticket as Private ticket channel
+    participant Integrations as Webhook / audit log
 
-    Admin->>Bot: /ticketpanel
-    Bot->>Channel: Publish panel embed + button
-    User->>Bot: Click "Open Ticket"
-    Bot->>Channel: Create private ticket channel
-    Bot->>Webhook: Optional open notification
-    User->>Channel: Send first message
-    Bot->>Channel: Reply with support notice
+    Admin->>Bot: /ticketpanel (Administrator)
+    Bot->>Member: Panel embed + Open Ticket button
+    Member->>Bot: Open Ticket
+    Bot->>Bot: Check existing ticket + creation lock
+    Bot->>Ticket: Create ticket-00001 with scoped permissions
+    Bot->>Integrations: Optional notification and audit event
+    Member->>Ticket: Support conversation
+    Admin->>Bot: Close canonical ticket channel
+    Bot->>Ticket: Delete ticket channel
 ```
 
-## Components
+## Boundaries
 
-| File | Responsibility |
-|------|----------------|
-| `src/index.js` | Discord client, slash commands, button/modal handlers, ticket creation, presence rotation |
-| `src/ticket-flow.js` | Support notice text generation from environment variables |
-| `src/test.js` | Basic unit tests for ticket-flow helpers |
+| Component | Responsibility |
+| --- | --- |
+| `src/index.js` | Discord gateway, interactions, channel permissions, integrations, reconnect policy |
+| `src/ticket-flow.js` | Pure ticket naming, channel validation, locale normalization, support copy |
+| `src/test.js` | Behavioral checks for the framework-independent rules |
+| `demo/` | Static simulation of the user journey; never contacts Discord |
 
-## Ticket lifecycle
+## Security invariants
 
-1. An admin runs `/ticketpanel` to configure and publish a panel, or `/ticketpanel-en` for an English panel.
-2. A user clicks the panel button to open a ticket.
-3. The bot creates a private text channel (`ticket-00001`, `ticket-00002`, ...) with permission overwrites for the user and optional support role.
-4. On the user's first message, the bot replies once with a support notice (hours + contact email).
-5. An admin can run `/ticketadmin` inside the ticket to delete the channel.
+1. Panel publication, editing, admin controls, and deletion require Discord Administrator permission.
+2. New channels deny `ViewChannel` to `@everyone` and allow the requester plus the configured support role.
+3. Destructive actions accept only names matching `ticket-00000`.
+4. One member cannot create a second detected ticket; an in-process lock closes concurrent-click races.
+5. Webhook payloads disable mention parsing.
+6. Tokens, webhook URLs, and operational IDs are environment configuration, never source.
 
-## Configuration
+## State and scaling ceiling
 
-All runtime configuration is loaded from environment variables (see `.env.example`). The bot also reads a local `.env` file on startup if present.
+The process keeps only coordination state in memory:
 
-## State
+- ticket creation locks;
+- channels that already received the automatic support notice;
+- current editable panel copy;
+- gateway reconnect timer.
 
-The bot keeps lightweight in-memory state:
+Discord stores the durable ticket itself. **Ponytail ceiling:** this is correct for one bot process. Before horizontal scaling, move locks and support-reply markers to a shared store and use an atomic ticket allocator; adding that today would create operational complexity without solving a current problem.
 
-- `ticketChannels` — channels created in the current session
-- `repliedSupportChannels` — channels/DMs that already received the support notice
-- `ticketCreationLocks` — prevents duplicate ticket creation per user
-- `panelConfig` — current panel embed configuration (title, description, button label, footer)
+## Failure handling
 
-This state is not persisted across restarts. Ticket channels are identified by name prefix (`ticket-`) after restart.
+Discord gateway login and shard errors use a single scheduled reconnect with bounded delay. Optional webhooks/logging do not block ticket creation. Interaction errors return ephemeral generic messages so internal details and configuration are not exposed to members.

@@ -1,7 +1,7 @@
 const fs = require('fs');
 const path = require('path');
 const { Client, GatewayIntentBits, Events, Partials, ChannelType, ActionRowBuilder, ButtonBuilder, ButtonStyle, PermissionsBitField, EmbedBuilder, ModalBuilder, TextInputBuilder, TextInputStyle } = require('discord.js');
-const { getSupportNotice } = require('./ticket-flow');
+const { getSupportNotice, isTicketChannelName, nextTicketName } = require('./ticket-flow');
 
 const envPath = path.join(__dirname, '..', '.env');
 if (fs.existsSync(envPath)) {
@@ -56,9 +56,9 @@ async function registerCommands() {
   const guild = await client.guilds.fetch(GUILD_ID).catch(() => null);
   if (!guild) return;
   await guild.commands.set([
-    { name: 'ticketpanel', description: 'Open the BR ticket panel.' },
-    { name: 'ticketpanel-en', description: 'Open the EN-US ticket panel.' },
-    { name: 'ticketadmin', description: 'Show admin controls for the current ticket.' },
+    { name: 'ticketpanel', description: 'Open the BR ticket panel.', default_member_permissions: PermissionsBitField.Flags.Administrator.toString() },
+    { name: 'ticketpanel-en', description: 'Open the EN-US ticket panel.', default_member_permissions: PermissionsBitField.Flags.Administrator.toString() },
+    { name: 'ticketadmin', description: 'Show admin controls for the current ticket.', default_member_permissions: PermissionsBitField.Flags.Administrator.toString() },
   ]);
   console.log('Registered slash commands');
 }
@@ -149,9 +149,7 @@ function makeModal(id, title, label, value, style = TextInputStyle.Short) {
 }
 
 function nextTicketNumber(guild) {
-  const regex = /^ticket-(\d{5})$/;
-  const existing = guild.channels.cache.filter((c) => c.type === ChannelType.GuildText && regex.test(c.name)).map((c) => Number(c.name.match(regex)[1]));
-  return String((existing.length ? Math.max(...existing) : 0) + 1).padStart(5, '0');
+  return nextTicketName(guild.channels.cache.filter((channel) => channel.type === ChannelType.GuildText).map((channel) => channel.name));
 }
 
 function findExistingTicket(guild, userId) {
@@ -177,9 +175,9 @@ async function createTicket(interaction, locale) {
 
   ticketCreationLocks.add(interaction.user.id);
   try {
-    const ticketNumber = nextTicketNumber(guild);
+    const ticketName = nextTicketNumber(guild);
     const channel = await guild.channels.create({
-    name: `ticket-${ticketNumber}`,
+    name: ticketName,
     type: ChannelType.GuildText,
     parent: TICKET_CATEGORY_ID || undefined,
     topic: `locale=${locale}`,
@@ -214,10 +212,12 @@ client.once(Events.ClientReady, async (c) => {
 client.on(Events.InteractionCreate, async (interaction) => {
   try {
     if (interaction.isChatInputCommand() && interaction.commandName === 'ticketpanel') {
+      if (!interaction.memberPermissions?.has(PermissionsBitField.Flags.Administrator)) return interaction.reply({ content: 'Administrator permission required.', ephemeral: true });
       await openConfigPanel(interaction);
       return;
     }
     if (interaction.isChatInputCommand() && interaction.commandName === 'ticketpanel-en') {
+      if (!interaction.memberPermissions?.has(PermissionsBitField.Flags.Administrator)) return interaction.reply({ content: 'Administrator permission required.', ephemeral: true });
       await publishPanel(interaction, 'en-US');
       return;
     }
@@ -226,11 +226,13 @@ client.on(Events.InteractionCreate, async (interaction) => {
       return;
     }
     if (interaction.isButton() && interaction.customId === 'publish_panel_br') {
+      if (!interaction.memberPermissions?.has(PermissionsBitField.Flags.Administrator)) return interaction.reply({ content: 'Administrator permission required.', ephemeral: true });
       await publishPanel(interaction, 'pt-BR');
       await interaction.reply({ content: 'Painel BR publicado.', ephemeral: true }).catch(() => {});
       return;
     }
     if (interaction.isButton() && interaction.customId === 'publish_panel_en') {
+      if (!interaction.memberPermissions?.has(PermissionsBitField.Flags.Administrator)) return interaction.reply({ content: 'Administrator permission required.', ephemeral: true });
       await publishPanel(interaction, 'en-US');
       await interaction.reply({ content: 'EN-US panel published.', ephemeral: true }).catch(() => {});
       return;
@@ -249,7 +251,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
         await interaction.reply({ content: 'Apenas administradores podem apagar este chat.', ephemeral: true }).catch(() => {});
         return;
       }
-      if (!interaction.channel?.deletable) {
+      if (!isTicketChannelName(interaction.channel?.name) || !interaction.channel?.deletable) {
         await interaction.reply({ content: 'Não consegui apagar este chat.', ephemeral: true }).catch(() => {});
         return;
       }
@@ -258,22 +260,27 @@ client.on(Events.InteractionCreate, async (interaction) => {
       return;
     }
     if (interaction.isButton() && interaction.customId === 'edit_title') {
+      if (!interaction.memberPermissions?.has(PermissionsBitField.Flags.Administrator)) return interaction.reply({ content: 'Administrator permission required.', ephemeral: true });
       await interaction.showModal(makeModal('modal_edit_title', 'Edit Title', 'Panel title', panelConfig.title));
       return;
     }
     if (interaction.isButton() && interaction.customId === 'edit_description') {
+      if (!interaction.memberPermissions?.has(PermissionsBitField.Flags.Administrator)) return interaction.reply({ content: 'Administrator permission required.', ephemeral: true });
       await interaction.showModal(makeModal('modal_edit_description', 'Edit Description', 'Panel description', panelConfig.description, TextInputStyle.Paragraph));
       return;
     }
     if (interaction.isButton() && interaction.customId === 'edit_button') {
+      if (!interaction.memberPermissions?.has(PermissionsBitField.Flags.Administrator)) return interaction.reply({ content: 'Administrator permission required.', ephemeral: true });
       await interaction.showModal(makeModal('modal_edit_button', 'Edit Button', 'Button label', panelConfig.buttonLabel));
       return;
     }
     if (interaction.isButton() && interaction.customId === 'edit_footer') {
+      if (!interaction.memberPermissions?.has(PermissionsBitField.Flags.Administrator)) return interaction.reply({ content: 'Administrator permission required.', ephemeral: true });
       await interaction.showModal(makeModal('modal_edit_footer', 'Edit Footer', 'Panel footer', panelConfig.footer));
       return;
     }
     if (interaction.isModalSubmit()) {
+      if (!interaction.memberPermissions?.has(PermissionsBitField.Flags.Administrator)) return interaction.reply({ content: 'Administrator permission required.', ephemeral: true });
       const value = interaction.fields.getTextInputValue('value');
       if (interaction.customId === 'modal_edit_title') panelConfig.title = value;
       if (interaction.customId === 'modal_edit_description') panelConfig.description = value;

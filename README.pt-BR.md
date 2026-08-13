@@ -1,5 +1,11 @@
 # Discord Ticket Bot
 
+[![CI](https://github.com/lippdev/ticketbot/actions/workflows/ci.yml/badge.svg)](https://github.com/lippdev/ticketbot/actions/workflows/ci.yml)
+
+**Fluxo de suporte seguro e bilíngue para comunidades Discord.** Transforma um painel público em canais privados com acesso da equipe, prevenção de duplicidade e encerramento auditável.
+
+[**Testar demonstração interativa →**](https://lippdev.github.io/ticketbot/)
+
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Node.js](https://img.shields.io/badge/Node.js-%3E%3D18-green.svg)](package.json)
 

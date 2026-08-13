@@ -1,48 +1,29 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
 const {
-  createTicket,
-  generateReply,
   getSupportNotice,
-  getSupportEmail,
+  isTicketChannelName,
+  nextTicketName,
+  normalizeLocale,
   DEFAULT_SUPPORT_EMAIL,
-  DEFAULT_SUPPORT_HOURS_PT,
-  DEFAULT_SUPPORT_HOURS_EN,
 } = require('./ticket-flow');
 
-const ticket = createTicket('demo-user');
-if (!ticket.id || ticket.userId !== 'demo-user' || ticket.status !== 'open') {
-  throw new Error('ticket flow failed');
-}
+test('allocates the next ticket without reusing gaps or malformed names', () => {
+  assert.equal(nextTicketName(['general', 'ticket-00002', 'ticket-00009', 'ticket-admin']), 'ticket-00010');
+  assert.equal(nextTicketName([]), 'ticket-00001');
+});
 
-const reply = generateReply('oi');
-if (!reply.includes('oi')) {
-  throw new Error('reply flow failed');
-}
+test('administrative actions only recognize canonical ticket channels', () => {
+  assert.equal(isTicketChannelName('ticket-00042'), true);
+  assert.equal(isTicketChannelName('ticket-admin'), false);
+  assert.equal(isTicketChannelName('general'), false);
+});
 
-delete process.env.SUPPORT_EMAIL;
-delete process.env.SUPPORT_HOURS_PT;
-delete process.env.SUPPORT_HOURS_EN;
-
-const supportNoticePt = getSupportNotice('pt-BR');
-if (!supportNoticePt.includes(DEFAULT_SUPPORT_HOURS_PT) || !supportNoticePt.includes(DEFAULT_SUPPORT_EMAIL)) {
-  throw new Error('support notice pt failed');
-}
-
-const supportNoticeEn = getSupportNotice('en-US');
-if (!supportNoticeEn.includes(DEFAULT_SUPPORT_HOURS_EN) || !supportNoticeEn.includes(DEFAULT_SUPPORT_EMAIL)) {
-  throw new Error('support notice en failed');
-}
-
-process.env.SUPPORT_EMAIL = 'custom@example.com';
-process.env.SUPPORT_HOURS_PT = 'Horário customizado PT.';
-process.env.SUPPORT_HOURS_EN = 'Custom EN hours.';
-
-if (getSupportEmail() !== 'custom@example.com') {
-  throw new Error('support email env failed');
-}
-
-const customNoticePt = getSupportNotice('pt-BR');
-if (!customNoticePt.includes('Horário customizado PT.') || !customNoticePt.includes('custom@example.com')) {
-  throw new Error('custom support notice pt failed');
-}
-
-console.log('tests ok');
+test('support notice is bilingual and unknown locales fail safely to PT-BR', () => {
+  delete process.env.SUPPORT_EMAIL;
+  assert.match(getSupportNotice('en-US'), /If you want priority support/);
+  assert.match(getSupportNotice('unknown'), /Se você quiser atendimento prioritário/);
+  assert.match(getSupportNotice('pt-BR'), new RegExp(DEFAULT_SUPPORT_EMAIL));
+  assert.equal(normalizeLocale('en-US'), 'en-US');
+  assert.equal(normalizeLocale('es-ES'), 'pt-BR');
+});

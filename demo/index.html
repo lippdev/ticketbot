@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Interactive Discord ticket workflow demo">
+  <title>TicketBot — Discord support, structured</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <main>
+    <header>
+      <div><span class="eyebrow">OPEN-SOURCE DISCORD AUTOMATION</span><h1>Support without<br><em>the chaos.</em></h1></div>
+      <a href="https://github.com/lippdev/ticketbot">View source ↗</a>
+    </header>
+
+    <section class="workspace" aria-label="Interactive ticket workflow">
+      <aside>
+        <div class="server">TB</div>
+        <nav><b>SUPPORT SERVER</b><span># general</span><span class="active"># open-a-ticket</span><span># announcements</span><b>TICKETS</b><span id="ticket-channel" class="hidden"># ticket-00001</span></nav>
+      </aside>
+      <article class="channel">
+        <div class="channel-head"><strong id="channel-name"># open-a-ticket</strong><span id="state">READY</span></div>
+        <div id="messages" class="messages">
+          <div class="bot"><i>TB</i><p><strong>TicketBot <small>BOT</small></strong><br>Need help? Create a private ticket and our support team will join you.</p></div>
+          <div class="panel"><b>How can we help?</b><span>Open a private support channel. Only you and the support team can see it.</span><button id="open-ticket">Open Ticket</button></div>
+        </div>
+        <div class="composer">Message #<span id="composer-channel">open-a-ticket</span></div>
+      </article>
+      <aside class="details">
+        <span class="eyebrow">WORKFLOW</span>
+        <ol><li class="current">Publish panel</li><li>Open private channel</li><li>Support conversation</li><li>Admin closes ticket</li></ol>
+        <div class="proof"><b>Built for real servers</b><span>Permission overwrites</span><span>Duplicate prevention</span><span>PT-BR + EN-US</span><span>Webhook + audit log</span></div>
+      </aside>
+    </section>
+    <footer><span>Simulated data · No Discord token required</span><span>Node.js · discord.js · CI · Gitleaks</span></footer>
+  </main>
+  <script src="app.js"></script>
+</body>
+</html>

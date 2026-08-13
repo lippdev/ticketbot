@@ -18,12 +18,13 @@
   },
   "scripts": {
     "start": "node src/index.js",
-    "test": "node src/test.js"
+    "test": "node src/test.js && node test/public-demo.test.js",
+    "audit:public": "node scripts/audit-public.js"
   },
   "engines": {
     "node": ">=18"
   },
   "dependencies": {
-    "discord.js": "^14.16.3"
+    "discord.js": "^14.27.0"
   }
 }

@@ -1,110 +1,100 @@
-# Discord Ticket Bot
+# TicketBot
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-[![Node.js](https://img.shields.io/badge/Node.js-%3E%3D18-green.svg)](package.json)
+[![CI](https://github.com/lippdev/ticketbot/actions/workflows/ci.yml/badge.svg)](https://github.com/lippdev/ticketbot/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-ff4655.svg)](LICENSE)
+[![Node.js](https://img.shields.io/badge/node-%3E%3D18-62d99f.svg)](package.json)
 
-A configurable Discord ticket bot with bilingual support (PT-BR / EN-US). Create ticket panels, open private support channels, and send automatic support notices — all driven by environment variables.
+**A secure, bilingual support workflow for Discord communities.** TicketBot turns a public support panel into private, permission-scoped ticket channels with staff access, duplicate prevention, notifications, and auditable closure.
 
-**[Read in Portuguese (PT-BR)](README.pt-BR.md)**
+[**Try the interactive workflow →**](https://lippdev.github.io/ticketbot/) · [Leia em português](README.pt-BR.md)
 
-## Features
+## What it solves
 
-- Configurable ticket panel via slash commands
-- Bilingual panels and messages (PT-BR and EN-US)
-- Private ticket channels with permission overwrites
-- One ticket per user at a time
-- Optional webhook notification on ticket open
-- Optional log channel for ticket events
-- Admin controls to delete ticket channels
-- Customizable support hours and contact email
-- Rotating bot presence messages
-- Auto-reconnect on connection failures
+Community support in public channels leaks context and becomes difficult to triage. TicketBot gives members one clear entry point and gives staff an isolated channel per request, without requiring a separate dashboard or database.
 
-## Prerequisites
+## Engineering highlights
 
-- [Node.js](https://nodejs.org/) 18 or later
-- A [Discord application](https://discord.com/developers/applications) with a bot token
-- Bot intents enabled: `Guilds`, `Guild Messages`, `Message Content`
+- interaction-driven workflow using slash commands, buttons, and modals;
+- private Discord permission overwrites for requester and support role;
+- one active ticket per member plus an in-process creation lock;
+- deterministic sequential channel naming across restarts;
+- PT-BR and EN-US panels and support notices;
+- optional Discord webhook notifications and event log channel;
+- administrator authorization at command registration and runtime boundaries;
+- destructive actions restricted to canonical `ticket-00000` channels;
+- reconnect backoff for gateway/session failures;
+- dependency audit, behavioral tests, public-boundary gate, and full-history Gitleaks.
+
+## Workflow
+
+```text
+Admin publishes panel
+  → member opens ticket
+    → bot creates private channel
+      → support conversation
+        → admin closes canonical ticket channel
+```
+
+The [public demo](https://lippdev.github.io/ticketbot/) simulates this lifecycle without a Discord token or real server.
 
 ## Quick start
-
-1. Clone the repository:
 
 ```bash
 git clone https://github.com/lippdev/ticketbot.git
 cd ticketbot
-```
-
-2. Install dependencies:
-
-```bash
-npm install
-```
-
-3. Copy the environment file and configure it:
-
-```bash
+npm ci
 cp .env.example .env
-```
-
-4. Edit `.env` and set at least `DISCORD_TOKEN`.
-
-5. Start the bot:
-
-```bash
+# Add DISCORD_TOKEN and, ideally, DISCORD_GUILD_ID
 npm start
 ```
 
-## Environment variables
+Create the bot in the [Discord Developer Portal](https://discord.com/developers/applications). Never commit its token or a webhook URL.
 
-| Variable | Required | Description |
-|----------|----------|-------------|
-| `DISCORD_TOKEN` | Yes | Bot token from the Discord Developer Portal |
-| `DISCORD_GUILD_ID` | No | Guild ID where slash commands are registered |
-| `DISCORD_TICKET_CATEGORY_ID` | No | Category for new ticket channels |
-| `DISCORD_TICKET_SUPPORT_ROLE_ID` | No | Role that can view and reply in tickets |
-| `DISCORD_TICKET_LOG_CHANNEL_ID` | No | Channel for ticket event logs |
-| `DISCORD_WEBHOOK_URL` | No | Webhook notified when a ticket opens |
-| `SUPPORT_EMAIL` | No | Email shown in support notices (default: `support@example.com`) |
-| `SUPPORT_HOURS_PT` | No | Support hours text in Portuguese |
-| `SUPPORT_HOURS_EN` | No | Support hours text in English |
-| `BOT_PRESENCE_MESSAGES` | No | Rotating status messages, pipe-separated (default: `Online\|Support`) |
+## Configuration
 
-## Slash commands
+| Variable | Required | Purpose |
+| --- | --- | --- |
+| `DISCORD_TOKEN` | Yes | Bot credential from Discord Developer Portal |
+| `DISCORD_GUILD_ID` | Recommended | Registers commands immediately in one guild |
+| `DISCORD_TICKET_CATEGORY_ID` | No | Parent category for ticket channels |
+| `DISCORD_TICKET_SUPPORT_ROLE_ID` | No | Staff role granted ticket access |
+| `DISCORD_TICKET_LOG_CHANNEL_ID` | No | Ticket event audit channel |
+| `DISCORD_WEBHOOK_URL` | No | Ticket-open notification endpoint |
+| `SUPPORT_EMAIL` | No | Contact shown in automatic notices |
+| `SUPPORT_HOURS_PT`, `SUPPORT_HOURS_EN` | No | Localized availability text |
+| `BOT_PRESENCE_MESSAGES` | No | Pipe-separated rotating activities |
 
-| Command | Description |
-|---------|-------------|
-| `/ticketpanel` | Open the panel configuration UI and publish a PT-BR panel |
-| `/ticketpanel-en` | Publish an EN-US ticket panel |
-| `/ticketadmin` | Show admin controls for the current ticket channel |
+Required intents: `Guilds`, `Guild Messages`, and `Message Content`.
 
-## Deploy with PM2
+## Commands
+
+| Command | Access | Purpose |
+| --- | --- | --- |
+| `/ticketpanel` | Administrator | Configure and publish the PT-BR panel |
+| `/ticketpanel-en` | Administrator | Publish the EN-US panel |
+| `/ticketadmin` | Administrator | Open controls inside a ticket channel |
+
+## Security model
+
+Ticket channels deny `ViewChannel` to `@everyone`, then grant only the requester and optional support role. Administrative interactions are checked at both Discord command registration and execution time. Channel deletion rejects non-ticket names even for administrators.
+
+State is intentionally in memory. Existing tickets survive restarts as Discord channels and are rediscovered by canonical name/permissions; ephemeral locks, panel edits, and first-reply markers reset. Add persistence only when operating multiple bot processes.
+
+## Development
 
 ```bash
-npm install -g pm2
-pm2 start ecosystem.config.cjs
-pm2 save
+npm ci
+npm test
+npm run audit:public
+npm audit --omit=dev --audit-level=high
 ```
 
-## Project structure
+See [architecture](docs/architecture.md) and [contributing guide](CONTRIBUTING.md).
 
-```
-discord-ticket-bot/
-├── src/
-│   ├── index.js        # Bot entry point
-│   ├── ticket-flow.js  # Support notice helpers
-│   └── test.js         # Basic tests
-├── docs/
-│   └── architecture.md # Architecture overview
-├── .env.example
-├── ecosystem.config.cjs
-└── package.json
-```
+## Author
 
-## Contributing
-
-See [CONTRIBUTING.md](CONTRIBUTING.md).
+Built by **Filipe Moreira**, full-stack software engineer — [GitHub](https://github.com/lippdev).
 
 ## License
 
-[MIT](LICENSE)
+MIT
